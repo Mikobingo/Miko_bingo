@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Miko Bingo — ሚኮ ቢንጎ</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1026;
+      --panel: #141c3f;
+      --panel-2: #1d2857;
+      --card-bg: #f4f6ff;
+      --text: #eef2ff;
+      --muted: #9aa7d6;
+      --accent: #e11d74;
+      --accent-2: #2563eb;
+      --called: #d91e5b;
+      --latest: #16a34a;
+      --gold: #f59e0b;
+      --border: rgba(255,255,255,0.12);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Ethiopic", sans-serif;
+      background: linear-gradient(180deg, #090d20 0%, #111838 100%);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(10, 15, 36, 0.9);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 16px;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      white-space: nowrap;
+    }
+
+    .status-pill.online {
+      background: rgba(22, 163, 74, 0.18);
+      color: #86efac;
+      border-color: rgba(22, 163, 74, 0.45);
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding: 8px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .stat {
+      background: var(--panel-2);
+      border-radius: 8px;
+      padding: 5px 4px;
+    }
+
+    .stat .lbl { font-size: 10px; color: var(--muted); }
+    .stat .val { font-size: 12px; font-weight: 700; margin-top: 2px; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 10px;
+      padding: 10px;
+      flex: 1;
+      padding-bottom: 78px;
+    }
+
+    @media (max-width: 720px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* 75-Ball Board */
+    .board-card {
+      background: var(--card-bg);
+      color: #111827;
+      border-radius: 14px;
+      padding: 8px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.35);
+    }
+
+    .bingo-header {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+
+    .bingo-header div {
+      background: #1d2857;
+      color: #fff;
+      font-weight: 900;
+      text-align: center;
+      padding: 6px 0;
+      border-radius: 7px;
+      font-size: 14px;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+
+    .board-cell {
+      aspect-ratio: 1.35 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      background: #e5e9f8;
+      font-weight: 700;
+      font-size: 12px;
+      color: #1e293b;
+    }
+
+    .board-cell.called {
+      background: var(--called);
+      color: #fff;
+    }
+
+    .board-cell.latest {
+      background: var(--latest);
+      color: #fff;
+      transform: scale(1.04);
+    }
+
+    .btn-refresh {
+      width: 100%;
+      margin-top: 8px;
+      padding: 9px;
+      border: 0;
+      border-radius: 10px;
+      background: #243373;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Right Column */
+    .side-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .caller-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .recent-balls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .mini-ball {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #312e81;
+      border: 2px solid #818cf8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 12px;
+    }
+
+    .current-ball {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #fb923c, #ea580c);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 18px;
+      color: #fff;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(234, 88, 12, 0.45);
+    }
+
+    .spoken-text {
+      font-size: 12px;
+      color: #fde68a;
+      margin-top: 6px;
+      min-height: 18px;
+    }
+
+    .panel-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    button.action-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      color: #fff;
+    }
+
+    .btn-start { background: #16a34a; }
+    .btn-next { background: #2563eb; }
+    .btn-bingo { background: #f59e0b; color: #111827; }
+
+    /* 5x5 Player Card */
+    .player-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .p-cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 9px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: var(--panel-2);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .p-cell.marked {
+      background: var(--called);
+      border-color: #fbcfe8;
+    }
+
+    .p-cell.free {
+      background: #0f766e;
+      font-size: 11px;
+    }
+
+    .connect-row {
+      display: grid;
+      grid-template-columns: 1fr 1.3fr auto;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    input {
+      background: #0b1026;
+      color: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 12px;
+      width: 100%;
+    }
+
+    .msg-banner {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.06);
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+
+    /* Bottom Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(9, 13, 32, 0.96);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 30;
+    }
+
+    .toggle-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .btn-exit {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 20px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">🎲 Miko Bingo</div>
+    <div id="statusPill" class="status-pill">ዲሞ ሁነታ (Offline)</div>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat"><div class="lbl">ተጫዋቾች</div><div class="val" id="playerCount">1</div></div>
+    <div class="stat"><div class="lbl">ደረጃ</div><div class="val">ዲሞ</div></div>
+    <div class="stat"><div class="lbl">ጥሪ</div><div class="val" id="callCount">0/75</div></div>
+    <div class="stat"><div class="lbl">ካርቴላ</div><div class="val">5×5</div></div>
+    <div class="stat"><div class="lbl">GAME ID</div><div class="val" id="gameId">DEMO01</div></div>
+  </div>
+
+  <div class="main-grid">
+    <div class="board-card">
+      <div class="bingo-header">
+        <div>B</div><div>I</div><div>N</div><div>G</div><div>O</div>
+      </div>
+      <div id="boardGrid" class="board-grid"></div>
+      <button class="btn-refresh" id="newCardBtn">↻ አዲስ ካርቴላ አውጣ</button>
+    </div>
+
+    <div class="side-col">
+      <div class="caller-box">
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">የመጨረሻ 3 ቁጥሮች</div>
+          <div id="recentBalls" class="recent-balls">
+            <div class="mini-ball">--</div>
+            <div class="mini-ball">--</div>
+            <div class="mini-ball">--</div>
+          </div>
+          <div id="spokenText" class="spoken-text">ለመጀመር "ጨዋታ ጀምር" ይጫኑ</div>
+        </div>
+        <div id="currentBall" class="current-ball">--</div>
+      </div>
+
+      <div class="panel-box">
+        <div style="font-size:13px;font-weight:800;">የእርስዎ ካርቴላ (B-I-N-G-O)</div>
+        <div id="playerGrid" class="player-grid"></div>
+        <div class="controls-row">
+          <button class="action-btn btn-start" id="startBtn">ጨዋታ ጀምር</button>
+          <button class="action-btn btn-next" id="nextBtn">ቀጣይ ቁጥር</button>
+          <button class="action-btn btn-bingo" id="bingoBtn">🏆 ቢንጎ!</button>
+        </div>
+        <div id="msgBanner" class="msg-banner">ዝግጁ — የአማርኛ ድምፅ ጥሪ ነቅቷል።</div>
+      </div>
+
+      <div class="panel-box">
+        <div style="font-size:12px;font-weight:700;color:var(--muted);">Multiplayer ሰርቨር ግንኙነት (አማራጭ)</div>
+        <div class="connect-row">
+          <input id="playerName" type="text" placeholder="ስም" value="ተጫዋች" />
+          <input id="serverUrl" type="text" placeholder="https://your-server.onrender.com" value="http://localhost:3000" />
+          <button class="btn-refresh" id="connectBtn" style="margin:0;padding:8px 12px;">ተቀላቀል</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <label class="toggle-wrap">
+      <input type="checkbox" id="soundToggle" checked />
+      <span>ድምፅ</span>
+    </label>
+    <button class="btn-exit" id="exitBtn">ውጣ</button>
+    <label class="toggle-wrap">
+      <input type="checkbox" id="autoDaubToggle" checked />
+      <span>በራሱ ይንካ</span>
+    </label>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const u = tg.initDataUnsafe?.user;
+      if (u) {
+        document.getElementById('playerName').value = u.first_name || u.username || 'ተጫዋች';
+      }
+      tg.BackButton?.show();
+      tg.BackButton?.onClick(() => handleExit());
+    }
+
+    const LETTERS = ['B', 'I', 'N', 'G', 'O'];
+    let calledNumbers = [];
+    let latestNumber = null;
+    let playerCard = []; // 5x5 rows
+    let manualMarks = new Set();
+    let autoTimer = null;
+    let socket = null;
+    let connected = false;
+    let gameId = 'DEMO01';
+
+    // Amharic number words (1-75)
+    const ONES = ['', 'አንድ', 'ሁለት', 'ሶስት', 'አራት', 'አምስት', 'ስድስት', 'ሰባት', 'ስምንት', 'ዘጠኝ'];
+    const TENS = ['', 'አስር', 'ሃያ', 'ሰላሳ', 'አርባ', 'ሃምሳ', 'ስድሳ', 'ሰባ'];
+
+    function numToAmharic(n) {
+      if (n < 10) return ONES[n];
+      const t = Math.floor(n / 10);
+      const o = n % 10;
+      return (TENS[t] + (o ? ' ' + ONES[o] : '')).trim();
+    }
+
+    function letterToAmharic(letter) {
+      const map = { B: 'ቢ', I: 'አይ', N: 'ኤን', G: 'ጂ', O: 'ኦ' };
+      return map[letter] || letter;
+    }
+
+    function getLetter(n) {
+      if (n <= 15) return 'B';
+      if (n <= 30) return 'I';
+      if (n <= 45) return 'N';
+      if (n <= 60) return 'G';
+      return 'O';
+    }
+
+    function speakAmharic(letter, num) {
+      const phrase = `${letterToAmharic(letter)} ${numToAmharic(num)}`;
+      document.getElementById('spokenText').textContent = `ጥሪ፡ ${phrase} (${letter}-${num})`;
+
+      if (!document.getElementById('soundToggle').checked) return;
+
+      // Short beep
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 660;
+        gain.gain.value = 0.06;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      } catch (_) {}
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(phrase);
+        utter.lang = 'am-ET';
+        utter.rate = 0.95;
+        window.speechSynthesis.speak(utter);
+      }
+    }
+
+    function generateCard() {
+      const cols = [];
+      for (let c = 0; c < 5; c++) {
+        const start = c * 15 + 1;
+        const pool = Array.from({ length: 15 }, (_, i) => start + i);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        cols.push(pool.slice(0, 5));
+      }
+      const rows = [];
+      for (let r = 0; r < 5; r++) {
+        const row = [];
+        for (let c = 0; c < 5; c++) {
+          row.push(r === 2 && c === 2 ? 'FREE' : cols[c][r]);
+        }
+        rows.push(row);
+      }
+      playerCard = rows;
+      manualMarks.clear();
+      renderPlayerCard();
+    }
+
+    function renderBoard() {
+      const grid = document.getElementById('boardGrid');
+      grid.innerHTML = '';
+      const calledSet = new Set(calledNumbers);
+
+      for (let r = 0; r < 15; r++) {
+        for (let c = 0; c < 5; c++) {
+          const n = c * 15 + r + 1;
+          const cell = document.createElement('div');
+          cell.className = 'board-cell';
+          if (n === latestNumber) cell.classList.add('latest');
+          else if (calledSet.has(n)) cell.classList.add('called');
+          cell.textContent = n;
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function renderCaller() {
+      document.getElementById('callCount').textContent = `${calledNumbers.length}/75`;
+      document.getElementById('gameId').textContent = gameId;
+
+      const cur = document.getElementById('currentBall');
+      if (latestNumber) {
+        cur.textContent = `${getLetter(latestNumber)}-${latestNumber}`;
+      } else {
+        cur.textContent = '--';
+      }
+
+      const recent = calledNumbers.slice(-3).reverse();
+      const wrap = document.getElementById('recentBalls');
+      wrap.innerHTML = '';
+      for (let i = 0; i < 3; i++) {
+        const b = document.createElement('div');
+        b.className = 'mini-ball';
+        b.textContent = recent[i] ? `${getLetter(recent[i])}${recent[i]}` : '--';
+        wrap.appendChild(b);
+      }
+    }
+
+    function renderPlayerCard() {
+      const grid = document.getElementById('playerGrid');
+      grid.innerHTML = '';
+      const calledSet = new Set(calledNumbers);
+      const autoDaub = document.getElementById('autoDaubToggle').checked;
+
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const val = playerCard[r][c];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'p-cell';
+
+          if (val === 'FREE') {
+            btn.classList.add('free', 'marked');
+            btn.textContent = 'FREE';
+          } else {
+            btn.textContent = val;
+            const isMarked = (autoDaub && calledSet.has(val)) || manualMarks.has(val);
+            if (isMarked) btn.classList.add('marked');
+            btn.onclick = () => {
+              if (manualMarks.has(val)) manualMarks.delete(val);
+              else manualMarks.add(val);
+              renderPlayerCard();
+            };
+          }
+          grid.appendChild(btn);
+        }
+      }
+    }
+
+    function checkLocalWin() {
+      const calledSet = new Set(calledNumbers);
+      const autoDaub = document.getElementById('autoDaubToggle').checked;
+      const marked = (r, c) => {
+        const v = playerCard[r][c];
+        if (v === 'FREE') return true;
+        return (autoDaub && calledSet.has(v)) || manualMarks.has(v);
+      };
+
+      for (let i = 0; i < 5; i++) {
+        if ([0,1,2,3,4].every(c => marked(i, c))) return true;
+        if ([0,1,2,3,4].every(r => marked(r, i))) return true;
+      }
+      if ([0,1,2,3,4].every(i => marked(i, i))) return true;
+      if ([0,1,2,3,4].every(i => marked(i, 4 - i))) return true;
+      return false;
+    }
+
+    function callNextLocal() {
+      if (calledNumbers.length >= 75) {
+        document.getElementById('msgBanner').textContent = 'ሁሉም 75 ቁጥሮች ተጠርተዋል!';
+        stopAuto();
+        return;
+      }
+      let n;
+      do {
+        n = Math.floor(Math.random() * 75) + 1;
+      } while (calledNumbers.includes(n));
+
+      calledNumbers.push(n);
+      latestNumber = n;
+      renderBoard();
+      renderCaller();
+      renderPlayerCard();
+      speakAmharic(getLetter(n), n);
+    }
+
+    function startAuto() {
+      if (connected && socket) {
+        socket.emit('start_game');
+        return;
+      }
+      if (autoTimer) return;
+      calledNumbers = [];
+      latestNumber = null;
+      gameId = 'DEMO' + Math.floor(10 + Math.random() * 89);
+      callNextLocal();
+      autoTimer = setInterval(callNextLocal, 4000);
+      document.getElementById('msgBanner').textContent = 'የዲሞ ጨዋታ ተጀምሯል (በየ 4 ሰከንዱ ይጠራል)።';
+    }
+
+    function stopAuto() {
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+      }
+    }
+
+    function connectServer() {
+      const url = document.getElementById('serverUrl').value.trim();
+      const name = document.getElementById('playerName').value.trim() || 'ተጫዋች';
+      if (!url) return;
+
+      if (socket) socket.disconnect();
+      socket = io(url, { transports: ['websocket', 'polling'] });
+
+      socket.on('connect', () => {
+        connected = true;
+        stopAuto();
+        const pill = document.getElementById('statusPill');
+        pill.textContent = 'ከሰርቨር ጋር ተገናኝቷል';
+        pill.classList.add('online');
+        socket.emit('join_game', { name, card: playerCard });
+        document.getElementById('msgBanner').textContent = 'ከMultiplayer ሰርቨር ጋር ተገናኝተዋል።';
+      });
+
+      socket.on('disconnect', () => {
+        connected = false;
+        const pill = document.getElementById('statusPill');
+        pill.textContent = 'ዲሞ ሁነታ (Offline)';
+        pill.classList.remove('online');
+      });
+
+      socket.on('sync_state', (st) => {
+        gameId = st.gameId || gameId;
+        calledNumbers = st.calledNumbers || [];
+        latestNumber = calledNumbers[calledNumbers.length - 1] || null;
+        document.getElementById('playerCount').textContent = st.playerCount || 1;
+        renderBoard();
+        renderCaller();
+        renderPlayerCard();
+      });
+
+      socket.on('player_count', (cnt) => {
+        document.getElementById('playerCount').textContent = cnt;
+      });
+
+      socket.on('game_started', (st) => {
+        gameId = st.gameId;
+        calledNumbers = [];
+        latestNumber = null;
+        renderBoard();
+        renderCaller();
+        renderPlayerCard();
+        document.getElementById('msgBanner').textContent = 'አዲስ የMultiplayer ጨዋታ ተጀምሯል!';
+      });
+
+      socket.on('number_called', (data) => {
+        calledNumbers = data.calledNumbers;
+        latestNumber = data.number;
+        renderBoard();
+        renderCaller();
+        renderPlayerCard();
+        speakAmharic(data.letter, data.number);
+      });
+
+      socket.on('bingo_winner', (w) => {
+        document.getElementById('msgBanner').textContent = `🏆 ${w.winnerName} ቢንጎ አሸንፏል!`;
+      });
+
+      socket.on('bingo_rejected', (r) => {
+        document.getElementById('msgBanner').textContent = r.message || 'ገና ቢንጎ አልሞላም!';
+      });
+    }
+
+    function handleExit() {
+      stopAuto();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (tg) tg.close();
+      else document.getElementById('msgBanner').textContent = 'ጨዋታው ተቋርጧል።';
+    }
+
+    document.getElementById('newCardBtn').onclick = generateCard;
+    document.getElementById('startBtn').onclick = startAuto;
+    document.getElementById('nextBtn').onclick = () => {
+      if (!connected) callNextLocal();
+    };
+    document.getElementById('bingoBtn').onclick = () => {
+      if (connected && socket) {
+        socket.emit('claim_bingo');
+      } else {
+        if (checkLocalWin()) {
+          stopAuto();
+          document.getElementById('msgBanner').textContent = '🏆 ቢንጎ! በዲሞ ሁነታ አሸንፈዋል!';
+        } else {
+          document.getElementById('msgBanner').textContent = 'ገና ቢንጎ አልሞላም (5 በረድፍ/በአምድ/በሰያፍ ያስፈልጋል)።';
+        }
+      }
+    };
+    document.getElementById('autoDaubToggle').onchange = renderPlayerCard;
+    document.getElementById('connectBtn').onclick = connectServer;
+    document.getElementById('exitBtn').onclick = handleExit;
+
+    generateCard();
+    renderBoard();
+    renderCaller();
+  </script>
+</body>
+</html>
